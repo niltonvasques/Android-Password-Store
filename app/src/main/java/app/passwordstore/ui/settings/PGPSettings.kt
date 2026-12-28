@@ -10,8 +10,8 @@ import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import app.passwordstore.R
 import app.passwordstore.ui.pgp.PGPKeyListActivity
+import app.passwordstore.util.crypto.OpenKeychainCryptoClient
 import app.passwordstore.util.extensions.sharedPrefs
-import app.passwordstore.util.git.sshj.OpenKeychainKeyProvider
 import app.passwordstore.util.settings.PreferenceKeys
 import de.Maxr1998.modernpreferences.PreferenceScreen
 import de.Maxr1998.modernpreferences.helpers.onClick
@@ -34,7 +34,7 @@ class PGPSettings(private val activity: FragmentActivity) : SettingsProvider {
           if (activity.sharedPrefs.getBoolean(PreferenceKeys.USE_OPENKEYCHAIN, false)) {
             val intent =
               activity.packageManager.getLaunchIntentForPackage(
-                OpenKeychainKeyProvider.PACKAGE_NAME
+                OpenKeychainCryptoClient.PACKAGE_NAME
               )
             if (intent != null) activity.startActivity(intent)
             else

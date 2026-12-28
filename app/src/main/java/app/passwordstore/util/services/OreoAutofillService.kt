@@ -49,6 +49,7 @@ class OreoAutofillService : AutofillService() {
         "com.android.settings.intelligence",
         "com.android.systemui",
         "com.oneplus.applocker",
+        "com.pgpony.android",
         "org.sufficientlysecure.keychain",
       )
 

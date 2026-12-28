@@ -223,7 +223,7 @@ class OpenKeychainCryptoClientTest {
         }
       }
     application.setComponentNameAndServiceForBindService(
-      ComponentName("org.sufficientlysecure.keychain", ".remote.OpenPgpService2"),
+      ComponentName("com.pgpony.android", ".provider.PGPonyOpenPgpService"),
       service,
     )
   }

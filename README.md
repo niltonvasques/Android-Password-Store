@@ -27,10 +27,10 @@ Verification info:
 
 ## Documentation
 
-To keep password encryption keys in OpenKeychain, enable **Settings → PGP settings →
-Use OpenKeychain for passwords**. This covers opening entries, autofill, and saving or editing
+To keep password encryption keys in PGPony, enable **Settings → PGP settings →
+Use PGPony for passwords**. This covers opening entries, autofill, and saving or editing
 entries. Encryption recipients come from the store's `.gpg-id`; private keys and their
-passphrases remain in OpenKeychain. During initial setup, the same option is available on
+passphrases remain in PGPony. During initial setup, the same option is available on
 the encryption-key selection screen.
 
 Git SSH authentication is configured separately: choose **OpenKeychain** as the repository's

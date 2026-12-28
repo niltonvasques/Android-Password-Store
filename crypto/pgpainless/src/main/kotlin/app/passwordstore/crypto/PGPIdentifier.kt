@@ -79,6 +79,15 @@ public sealed class PGPIdentifier {
         return KeyId(keyId.toLong())
       }
 
+      // Match v5 and v6 fingerprints, whose key ID is the first 8 octets, not the last:
+      // B167FDD57885951F... (64 digits), as in a post-quantum key's .gpg-id
+      val maybeLongFingerprint =
+        identifier.removePrefix("0x").trimEnd().takeIf { it.matches("[a-fA-F\\d]{64}".toRegex()) }
+      if (maybeLongFingerprint != null) {
+        val keyId = maybeLongFingerprint.take(TRUNCATED_FINGERPRINT_LENGTH).toULong(HEX_RADIX)
+        return KeyId(keyId.toLong())
+      }
+
       // Match User ID: email (preferred) or name
       return splitUserId(identifier)?.let { UserId(it) }
     }

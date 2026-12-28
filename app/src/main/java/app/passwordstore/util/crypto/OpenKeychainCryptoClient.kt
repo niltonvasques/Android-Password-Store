@@ -17,7 +17,6 @@ import app.passwordstore.crypto.PGPIdentifier
 import app.passwordstore.util.coroutines.DispatcherProvider
 import app.passwordstore.util.extensions.wipe
 import app.passwordstore.util.git.sshj.OpenKeychainInteraction
-import app.passwordstore.util.git.sshj.OpenKeychainKeyProvider
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -29,7 +28,11 @@ import org.openintents.openpgp.OpenPgpDecryptionResult
 import org.openintents.openpgp.OpenPgpError
 import org.openintents.openpgp.util.OpenPgpApi
 
-/** Uses the external provider for all key operations; no private key or passphrase is imported. */
+/**
+ * Uses the external provider, PGPony, for all key operations; no private key or passphrase is
+ * imported. PGPony speaks OpenKeychain's OpenPGP API and also supports post-quantum keys. Git SSH
+ * authentication still uses OpenKeychain.
+ */
 class OpenKeychainCryptoClient(
   private val activity: ComponentActivity,
   private val interaction: OpenKeychainInteraction,
@@ -48,7 +51,7 @@ class OpenKeychainCryptoClient(
     val users = identities.filterIsInstance<PGPIdentifier.UserId>().map { it.email }
     val resolved = if (users.isEmpty()) longArrayOf() else selectKeyIds(users.toTypedArray())
     val recipients = (ids + resolved.toList()).distinct().toLongArray()
-    require(recipients.isNotEmpty()) { "No OpenKeychain encryption keys selected" }
+    require(recipients.isNotEmpty()) { "No PGPony encryption keys selected" }
     val request =
       Intent(OpenPgpApi.ACTION_ENCRYPT)
         .putExtra(OpenPgpApi.EXTRA_KEY_IDS, recipients)
@@ -61,7 +64,7 @@ class OpenKeychainCryptoClient(
     val (result, bytes) = execute(request)
     bytes.wipe()
     return result.getLongArrayExtra(OpenPgpApi.RESULT_KEY_IDS)?.takeIf { it.isNotEmpty() }
-      ?: error("No OpenKeychain encryption keys selected")
+      ?: error("No PGPony encryption keys selected")
   }
 
   private suspend fun execute(request: Intent, data: ByteArray? = null): Pair<Intent, ByteArray> {
@@ -93,8 +96,7 @@ class OpenKeychainCryptoClient(
             withContext(dispatcher.main()) {
               bound =
                 context.bindService(
-                  Intent(OpenPgpApi.SERVICE_INTENT_2)
-                    .setPackage(OpenKeychainKeyProvider.PACKAGE_NAME),
+                  Intent(OpenPgpApi.SERVICE_INTENT_2).setPackage(PACKAGE_NAME),
                   connection,
                   Context.BIND_AUTO_CREATE,
                 )
@@ -103,7 +105,10 @@ class OpenKeychainCryptoClient(
             }
           }
         } catch (error: TimeoutCancellationException) {
-          throw IllegalStateException(activity.getString(R.string.openkeychain_timeout), error)
+          throw IllegalStateException(
+            activity.getString(R.string.openkeychain_crypto_timeout),
+            error,
+          )
         }
       val api = apiFactory(context, remote)
       var input = request
@@ -133,7 +138,7 @@ class OpenKeychainCryptoClient(
                   result,
                   OpenPgpApi.RESULT_INTENT,
                   PendingIntent::class.java,
-                ) ?: error("OpenKeychain returned no approval request")
+                ) ?: error("PGPony returned no approval request")
               input = withContext(dispatcher.main()) { interaction.request(pending) }
             }
             else -> {
@@ -143,7 +148,7 @@ class OpenKeychainCryptoClient(
                   OpenPgpApi.RESULT_ERROR,
                   OpenPgpError::class.java,
                 )
-              throw IllegalStateException(error?.message ?: "OpenKeychain operation failed")
+              throw IllegalStateException(error?.message ?: "PGPony operation failed")
             }
           }
         } finally {
@@ -154,5 +159,9 @@ class OpenKeychainCryptoClient(
       if (bound)
         withContext(NonCancellable + dispatcher.main()) { context.unbindService(connection) }
     }
+  }
+
+  companion object {
+    const val PACKAGE_NAME = "com.pgpony.android"
   }
 }
