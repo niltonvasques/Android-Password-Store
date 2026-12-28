@@ -53,6 +53,8 @@ dependencies {
   implementation(projects.passgen.diceware)
   implementation(projects.passgen.random)
   implementation(projects.ui.compose)
+  implementation(projects.sshauthenticationApi)
+  implementation(projects.openpgpApi)
   implementation(libs.androidx.activity)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.appcompat)

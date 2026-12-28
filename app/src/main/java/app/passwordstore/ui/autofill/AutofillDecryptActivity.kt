@@ -55,9 +55,11 @@ class AutofillDecryptActivity : BasePGPActivity() {
   private lateinit var repositoryPath: String
   private lateinit var clientState: Bundle
   private lateinit var action: AutofillAction
+  private var decryptionStarted = false
 
   override fun onStart() {
     super.onStart()
+    if (decryptionStarted) return
     filePath =
       intent?.getStringExtra(EXTRA_FILE_PATH)
         ?: run {
@@ -77,6 +79,7 @@ class AutofillDecryptActivity : BasePGPActivity() {
       intent?.getBooleanExtra(EXTRA_SEARCH_ACTION, true) ?: throw NullPointerException()
     action = if (isSearchAction) AutofillAction.Search else AutofillAction.Match
     logcat { action.toString() }
+    decryptionStarted = true
     requireDecryptionKeysExist(PasswordRepository.getParentPath(filePath, repositoryPath)) { ids ->
       getPersistentAndDecrypt(ids, action = "autofill")
     }
@@ -87,11 +90,11 @@ class AutofillDecryptActivity : BasePGPActivity() {
     identifiers: List<PGPIdentifier>,
     onSuccess: suspend (String) -> Unit,
   ) {
-    val encryptedFile = File(filePath)
+    val encryptedFile = passwordFile(filePath)
     val message =
       withContext(dispatcherProvider.default()) { encryptedFile.readBytes().inputStream() }
     val outputStream = ByteArrayOutputStream()
-    val results = repository.decrypt(passphrases, identifiers, message, outputStream)
+    val results = decryptMessage(passphrases, identifiers, message, outputStream)
     val lastResult = results.last()
 
     if (lastResult.second.isOk) {

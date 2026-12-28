@@ -220,6 +220,7 @@ class PasswordCreationActivity : BasePGPActivity() {
                 1 -> {
                   runCatching { imageImportAction.launch("image/*") }
                     .onErr { e ->
+                      if (e is kotlinx.coroutines.CancellationException) return@onErr
                       logcat(ERROR) { e.asLog() }
                       e.message?.let { message -> snackbar(message = message) }
                     }
@@ -568,14 +569,17 @@ class PasswordCreationActivity : BasePGPActivity() {
           contentChars.wipe()
 
           val (succeededUserEmails, result) =
-            withContext(dispatcherProvider.default()) {
-              repository.encrypt(
-                identifiers,
-                ByteArrayInputStream(contentBytes),
-                ByteArrayOutputStream(),
-              )
+            try {
+              withContext(dispatcherProvider.default()) {
+                encryptMessage(
+                  identifiers,
+                  ByteArrayInputStream(contentBytes),
+                  ByteArrayOutputStream(),
+                )
+              }
+            } finally {
+              contentBytes.wipe()
             }
-          contentBytes.wipe()
 
           if (result.isErr) throw result.unwrapError()
           if (succeededUserEmails.isNullOrEmpty()) throw UnusableKeyException
@@ -583,7 +587,7 @@ class PasswordCreationActivity : BasePGPActivity() {
           val failedUserEmails =
             identifiers
               .map { id ->
-                repository.getEmailFromKeyId(id)
+                (if (usingOpenKeychain) id.toString() else repository.getEmailFromKeyId(id))
                   ?: run {
                     if (!repository.hasKey(id))
                       "\n${id}: ${getString(R.string.pgp_unknown_key_identifier)}"
@@ -690,6 +694,7 @@ class PasswordCreationActivity : BasePGPActivity() {
           }
         }
           .onErr { e ->
+            if (e is kotlinx.coroutines.CancellationException) return@onErr
             logcat(ERROR) { e.asLog() }
             setResult(RESULT_CANCELED)
             val errMessage =

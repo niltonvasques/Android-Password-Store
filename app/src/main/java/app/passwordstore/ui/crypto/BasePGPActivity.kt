@@ -21,6 +21,8 @@ import androidx.fragment.app.setFragmentResultListener
 import androidx.lifecycle.lifecycleScope
 import app.passwordstore.R
 import app.passwordstore.crypto.PGPIdentifier
+import app.passwordstore.crypto.errors.CryptoException
+import app.passwordstore.crypto.errors.CryptoHandlerException
 import app.passwordstore.data.crypto.CryptoRepository
 import app.passwordstore.data.passfile.PasswordEntry
 import app.passwordstore.data.repo.PasswordRepository
@@ -34,6 +36,7 @@ import app.passwordstore.util.auth.BiometricAuthenticator.Result as BiometricRes
 import app.passwordstore.util.coroutines.DispatcherProvider
 import app.passwordstore.util.crypto.AESEncryption
 import app.passwordstore.util.crypto.AESEncryption.KeyType
+import app.passwordstore.util.crypto.OpenKeychainCryptoClient
 import app.passwordstore.util.extensions.b64Decode
 import app.passwordstore.util.extensions.clipboard
 import app.passwordstore.util.extensions.commitChange
@@ -43,14 +46,19 @@ import app.passwordstore.util.extensions.snackbar
 import app.passwordstore.util.extensions.substringBefore
 import app.passwordstore.util.extensions.unsafeLazy
 import app.passwordstore.util.extensions.wipe
+import app.passwordstore.util.git.sshj.OpenKeychainInteraction
 import app.passwordstore.util.passkey.PasskeyCredential
 import app.passwordstore.util.settings.Constants
 import app.passwordstore.util.settings.PreferenceKeys
+import com.github.michaelbull.result.Ok
+import com.github.michaelbull.result.Result
 import com.github.michaelbull.result.get
 import com.github.michaelbull.result.onErr
 import com.github.michaelbull.result.runCatching
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.CharBuffer
 import java.time.Instant
@@ -59,16 +67,106 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlin.math.max
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import logcat.asLog
 import logcat.logcat
+import net.schmizz.sshj.common.DisconnectReason
+import net.schmizz.sshj.userauth.UserAuthException
 
 @Suppress("Registered")
 @AndroidEntryPoint
 open class BasePGPActivity : AppCompatActivity() {
+
+  private val openKeychainInteraction = OpenKeychainInteraction(this)
+
+  protected val usingOpenKeychain: Boolean
+    get() = settings.getBoolean(PreferenceKeys.USE_OPENKEYCHAIN, false)
+
+  protected fun passwordFile(path: String): File {
+    val file = File(path)
+    val root = PasswordRepository.getRepositoryDirectory().canonicalFile.toPath()
+    require(
+      file.canonicalFile.toPath().startsWith(root) && file.isFile && file.extension == "gpg"
+    ) {
+      "Password entries must be files inside the password repository"
+    }
+    return file
+  }
+
+  protected suspend fun <T> withOpenKeychain(block: suspend (OpenKeychainCryptoClient) -> T): T {
+    try {
+      return block(OpenKeychainCryptoClient(this, openKeychainInteraction, dispatcherProvider))
+    } catch (error: CancellationException) {
+      throw error
+    } catch (error: Exception) {
+      withContext(dispatcherProvider.main()) {
+        if (
+          error is UserAuthException &&
+            error.disconnectReason == DisconnectReason.AUTH_CANCELLED_BY_USER
+        ) {
+          setResult(RESULT_CANCELED)
+          finish()
+        } else {
+          MaterialAlertDialogBuilder(this@BasePGPActivity)
+            .setTitle(R.string.error)
+            .setMessage(
+              getString(R.string.openkeychain_crypto_error, error.message ?: error.toString())
+            )
+            .setPositiveButton(android.R.string.ok) { _, _ -> finish() }
+            .setCancelable(false)
+            .show()
+        }
+      }
+      throw CancellationException("OpenKeychain operation ended", error)
+    }
+  }
+
+  protected suspend fun decryptMessage(
+    passphrases: Map<String, CharArray?>,
+    identities: List<PGPIdentifier>,
+    message: ByteArrayInputStream,
+    output: ByteArrayOutputStream,
+  ): List<Pair<String, Result<ByteArrayOutputStream, CryptoHandlerException>>> {
+    if (!usingOpenKeychain) return repository.decrypt(passphrases, identities, message, output)
+    val ciphertext = message.readBytes()
+    try {
+      val plaintext = withOpenKeychain { it.decrypt(ciphertext) }
+      try {
+        output.write(plaintext)
+      } finally {
+        plaintext.wipe()
+      }
+      return listOf("" to Ok(output))
+    } finally {
+      ciphertext.wipe()
+    }
+  }
+
+  protected suspend fun encryptMessage(
+    identities: List<PGPIdentifier>,
+    message: ByteArrayInputStream,
+    output: ByteArrayOutputStream,
+  ): Pair<List<String>?, Result<ByteArrayOutputStream, CryptoException>> {
+    if (!usingOpenKeychain) return repository.encrypt(identities, message, output)
+    val plaintext = message.readBytes()
+    try {
+      val ciphertext = withOpenKeychain {
+        it.encrypt(identities, plaintext, settings.getBoolean(PreferenceKeys.ASCII_ARMOR, false))
+      }
+      try {
+        output.write(ciphertext)
+      } finally {
+        ciphertext.wipe()
+      }
+      return identities.map { it.toString() } to Ok(output)
+    } finally {
+      plaintext.wipe()
+    }
+  }
 
   /** Full path to the password file being worked on */
   val fullPath: String by unsafeLazy {
@@ -182,6 +280,11 @@ open class BasePGPActivity : AppCompatActivity() {
   }
 
   override fun onPause() {
+    if (openKeychainInteraction.isPending) {
+      timeout = 0L
+      super.onPause()
+      return
+    }
     timeout =
       settings.getString(PreferenceKeys.GENERAL_SHOW_TIME)?.toLongOrNull()
         ?: Constants.DEFAULT_DECRYPTION_TIMEOUT.toLong()
@@ -232,6 +335,33 @@ open class BasePGPActivity : AppCompatActivity() {
     onKeysExist: (List<PGPIdentifier>) -> Unit,
   ) {
     val ids = getPGPIdentifiers(subDir)
+    if (usingOpenKeychain) {
+      if (!ids.isNullOrEmpty()) {
+        onKeysExist(ids)
+      } else {
+        lifecycleScope.launch {
+          val keys = withOpenKeychain { client ->
+            client.selectKeyIds().map { PGPIdentifier.KeyId(it) }
+          }
+          val file =
+            File(PasswordRepository.getRepositoryDirectory(), subDir.trim('/')).resolve(".gpg-id")
+          require(
+            file.canonicalFile
+              .toPath()
+              .startsWith(PasswordRepository.getRepositoryDirectory().canonicalFile.toPath())
+          ) {
+            "Encryption keys must be stored inside the repository"
+          }
+          withContext(dispatcherProvider.io()) {
+            file.parentFile?.mkdirs()
+            file.writeText(keys.joinToString("\n") + "\n")
+          }
+          commitChange(getString(R.string.git_commit_gpg_id, getString(R.string.app_name)))
+          onKeysExist(keys)
+        }
+      }
+      return
+    }
     if (ids.isNullOrEmpty()) {
       /* Store not initialised properly; open Key Manager in selection mode and
        * let user choose one or multiple keys */
@@ -274,6 +404,10 @@ open class BasePGPActivity : AppCompatActivity() {
     subDir: String,
     onKeysExist: (List<PGPIdentifier>) -> Unit,
   ) {
+    if (usingOpenKeychain) {
+      onKeysExist(emptyList())
+      return
+    }
     val ids = getPGPIdentifiers(subDir)
     if (ids.isNullOrEmpty()) {
       /* Store not initialised properly; open Key Manager in selection mode and
@@ -425,7 +559,8 @@ open class BasePGPActivity : AppCompatActivity() {
           } else {
             val id = PGPIdentifier.fromString(line)
             if (id == null) invalidIdCount++
-            else if (!repository.hasKey(id)) persistentPassphrases.edit { remove(id.toString()) }
+            else if (!usingOpenKeychain && !repository.hasKey(id))
+              persistentPassphrases.edit { remove(id.toString()) }
             id
           }
         }
@@ -623,6 +758,10 @@ open class BasePGPActivity : AppCompatActivity() {
   /* Find persistent PGP passphrases with matching key ID, unlock the first one
    * with biometrics or after PIN verification */
   protected fun getPersistentAndDecrypt(identifiers: List<PGPIdentifier>, action: String? = null) {
+    if (usingOpenKeychain) {
+      lifecycleScope.launch { decryptWithPassphrase(emptyMap(), identifiers) }
+      return
+    }
     // Detect AES key invalidation due to enrollment of a new fingerprint and emit warning
     if (
       BiometricAuthenticator.canAuthenticate(this@BasePGPActivity) &&

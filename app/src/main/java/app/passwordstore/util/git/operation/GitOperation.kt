@@ -146,9 +146,11 @@ abstract class GitOperation(protected val callingActivity: FragmentActivity) {
     if (!preExecute()) {
       return Ok(Unit)
     }
-    val operationResult = GitCommandExecutor(callingActivity, this).execute()
-    postExecute()
-    return operationResult
+    return try {
+      GitCommandExecutor(callingActivity, this).execute()
+    } finally {
+      postExecute()
+    }
   }
 
   private fun onMissingSshKeyFile() {
@@ -213,6 +215,7 @@ abstract class GitOperation(protected val callingActivity: FragmentActivity) {
           // error, allowing users to make the SSH key selection.
           return Err(SSHException(DisconnectReason.AUTH_CANCELLED_BY_USER))
         }
+      AuthMode.OpenKeychain -> registerAuthProviders(SshAuthMethod.OpenKeychain(authActivity))
       AuthMode.Password -> {
         val httpsCredentialProvider =
           HttpsCredentialsProvider(

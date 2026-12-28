@@ -27,6 +27,15 @@ Verification info:
 
 ## Documentation
 
+To keep password encryption keys in OpenKeychain, enable **Settings → PGP settings →
+Use OpenKeychain for passwords**. This covers opening entries, autofill, and saving or editing
+entries. Encryption recipients come from the store's `.gpg-id`; private keys and their
+passphrases remain in OpenKeychain. During initial setup, the same option is available on
+the encryption-key selection screen.
+
+Git SSH authentication is configured separately: choose **OpenKeychain** as the repository's
+connection mode. Both apps must be installed in the same Android profile, including Private Space.
+
 The original documentation can be found [here](https://docs.passwordstore.app) and [there](https://github.com/android-password-store/Android-Password-Store/wiki/).
 
 To activate passkey (Android 14+) and autofill support, go to Settings → Autofill & Passkeys and choose Password Store as your preferred service. For Chrome and Chromium-based browsers, you might additionally need to enable "Autofill using another service" within the browser's own settings.

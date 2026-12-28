@@ -24,6 +24,10 @@
   <uses-feature
     android:name="android.hardware.touchscreen"
     android:required="false" />
+
+  <queries>
+    <package android:name="org.sufficientlysecure.keychain" />
+  </queries>
   <uses-feature
     android:name="android.hardware.camera.any"
     android:required="false" />
@@ -176,6 +180,10 @@
       android:exported="false"
       android:theme="@style/NoBackgroundThemeM3" />
     <activity
+      android:name=".ui.sshkeygen.OpenKeychainKeySelectionActivity"
+      android:exported="false"
+      android:theme="@style/NoBackgroundThemeM3" />
+    <activity
       android:name=".ui.sshkeygen.SshKeyImportActivity"
       android:exported="false"
       android:theme="@style/NoBackgroundThemeM3"
@@ -215,6 +223,11 @@
       android:label="@string/activity_label_pgp_key_manager"
       android:configChanges="screenSize|smallestScreenSize|orientation|screenLayout"
       android:parentActivityName=".ui.settings.SettingsActivity" />
+    <activity
+      android:name=".ui.pgp.OpenKeychainEncryptionKeySelectionActivity"
+      android:exported="false"
+      android:label="@string/openkeychain_select_encryption_keys"
+      android:theme="@style/NoBackgroundThemeM3" />
     <activity
       android:name=".ui.pgp.PGPKeyCreationActivity"
       android:exported="false"

@@ -70,6 +70,10 @@ enableFeaturePreview("STABLE_CONFIGURATION_CACHE")
 // Modules
 include("app")
 
+include("sshauthentication-api")
+
+include("openpgp-api")
+
 include("autofill-parser")
 
 include("coroutine-utils")

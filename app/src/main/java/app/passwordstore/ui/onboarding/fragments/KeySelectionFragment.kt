@@ -5,6 +5,7 @@
 
 package app.passwordstore.ui.onboarding.fragments
 
+import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.View
@@ -18,6 +19,7 @@ import app.passwordstore.R
 import app.passwordstore.data.repo.PasswordRepository
 import app.passwordstore.databinding.FragmentKeySelectionBinding
 import app.passwordstore.injection.prefs.SettingsPreferences
+import app.passwordstore.ui.pgp.OpenKeychainEncryptionKeySelectionActivity
 import app.passwordstore.ui.pgp.PGPKeyListActivity
 import app.passwordstore.util.extensions.commitChange
 import app.passwordstore.util.extensions.finish
@@ -65,7 +67,15 @@ class KeySelectionFragment : Fragment(R.layout.fragment_key_selection) {
     ViewCompat.setOnApplyWindowInsetsListener(view, windowInsetsLambda)
 
     binding.selectKey.setOnClickListener {
-      gpgKeySelectAction.launch(PGPKeyListActivity.newIntent(requireContext(), keySelection = true))
+      val intent =
+        if (binding.useOpenKeychain.isChecked) {
+          Intent(requireContext(), OpenKeychainEncryptionKeySelectionActivity::class.java)
+        } else PGPKeyListActivity.newIntent(requireContext(), keySelection = true)
+      gpgKeySelectAction.launch(intent)
+    }
+    binding.useOpenKeychain.isChecked = settings.getBoolean(PreferenceKeys.USE_OPENKEYCHAIN, false)
+    binding.useOpenKeychain.setOnCheckedChangeListener { _, checked ->
+      settings.edit { putBoolean(PreferenceKeys.USE_OPENKEYCHAIN, checked) }
     }
   }
 

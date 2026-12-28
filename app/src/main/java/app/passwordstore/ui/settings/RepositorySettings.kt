@@ -34,6 +34,7 @@ import app.passwordstore.data.repo.PasswordRepository
 import app.passwordstore.ui.git.config.GitConfigActivity
 import app.passwordstore.ui.git.config.GitServerConfigActivity
 import app.passwordstore.ui.proxy.ProxySelectorActivity
+import app.passwordstore.ui.sshkeygen.OpenKeychainKeySelectionActivity
 import app.passwordstore.ui.sshkeygen.PgpAuthKeySelectionActivity
 import app.passwordstore.ui.sshkeygen.ShowSshKeyFragment
 import app.passwordstore.ui.sshkeygen.SshKeyGenActivity
@@ -279,6 +280,21 @@ class RepositorySettings(private val activity: FragmentActivity) : SettingsProvi
           titleRes = R.string.pref_ssh_use_pgp_key_title
           onClick {
             sshKeyAction.launch(Intent(activity, PgpAuthKeySelectionActivity::class.java))
+            true
+          }
+        }
+        pref(PreferenceKeys.SSH_OPENKEYSTORE_CLEAR_KEY_ID) {
+          titleRes = R.string.openkeychain_forget_key
+          summaryRes = R.string.openkeychain_forget_key_summary
+          onClick {
+            activity.sharedPrefs.edit { remove(PreferenceKeys.SSH_OPENKEYSTORE_KEYID) }
+            true
+          }
+        }
+        pref("ssh_openkeychain_select_key") {
+          titleRes = R.string.openkeychain_select_key
+          onClick {
+            sshKeyAction.launch(Intent(activity, OpenKeychainKeySelectionActivity::class.java))
             true
           }
         }

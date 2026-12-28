@@ -35,6 +35,7 @@ enum class Protocol(val pref: String) {
 
 enum class AuthMode(val pref: String) {
   SshKey("ssh-key"),
+  OpenKeychain("OpenKeychain"),
   Password("username/password"),
   None("None");
 
@@ -172,7 +173,7 @@ constructor(
     )
       return UpdateConnectionSettingsResult.MissingUsername(newProtocol)
     val validHttpsAuth = listOf(AuthMode.None, AuthMode.Password)
-    val validSshAuth = listOf(AuthMode.Password, AuthMode.SshKey)
+    val validSshAuth = listOf(AuthMode.Password, AuthMode.SshKey, AuthMode.OpenKeychain)
     when {
       newProtocol == Protocol.Https && newAuthMode !in validHttpsAuth -> {
         return UpdateConnectionSettingsResult.AuthModeMismatch(newProtocol, validHttpsAuth)

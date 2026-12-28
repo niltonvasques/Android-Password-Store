@@ -70,7 +70,7 @@ private object LogcatLoggerFactory : LoggerFactory {
   }
 }
 
-class SshjConfig : ConfigImpl() {
+class SshjConfig(private val useOpenKeychain: Boolean = false) : ConfigImpl() {
 
   init {
     loggerFactory = LogcatLoggerFactory
@@ -105,15 +105,16 @@ class SshjConfig : ConfigImpl() {
   private fun initKeyAlgorithms() {
     keyAlgorithms =
       listOf(
-        KeyAlgorithms.SSHRSACertV01(),
-        KeyAlgorithms.EdDSA25519(),
-        KeyAlgorithms.ECDSASHANistp521(),
-        KeyAlgorithms.ECDSASHANistp384(),
-        KeyAlgorithms.ECDSASHANistp256(),
-        KeyAlgorithms.RSASHA512(),
-        KeyAlgorithms.RSASHA256(),
-        KeyAlgorithms.SSHRSA(),
-      )
+          KeyAlgorithms.SSHRSACertV01(),
+          KeyAlgorithms.EdDSA25519(),
+          KeyAlgorithms.ECDSASHANistp521(),
+          KeyAlgorithms.ECDSASHANistp384(),
+          KeyAlgorithms.ECDSASHANistp256(),
+          KeyAlgorithms.RSASHA512(),
+          KeyAlgorithms.RSASHA256(),
+          KeyAlgorithms.SSHRSA(),
+        )
+        .map { if (useOpenKeychain) OpenKeychainWrappedKeyAlgorithmFactory(it) else it }
   }
 
   private fun initRandomFactory() {

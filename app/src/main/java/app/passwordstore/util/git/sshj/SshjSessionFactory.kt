@@ -50,6 +50,8 @@ sealed class SshAuthMethod(val activity: AppCompatActivity) {
   class Password(activity: AppCompatActivity) : SshAuthMethod(activity)
 
   class SshKey(activity: AppCompatActivity) : SshAuthMethod(activity)
+
+  class OpenKeychain(activity: AppCompatActivity) : SshAuthMethod(activity)
 }
 
 class SshjSessionFactory(
@@ -174,56 +176,73 @@ private class SshjSession(
 
   private val uri = fixUri(uri)
 
-  fun connect(): SshjSession {
-    ssh = SSHClient(SshjConfig())
-    ssh.addHostKeyVerifier(
-      makeTofuHostKeyVerifier(hostKeyFile, dispatcherProvider, callingActivity)
-    )
-    ssh.connect(uri.host, uri.port.takeUnless { it == -1 } ?: 22)
-    if (!ssh.isConnected) throw IOException()
-    when (authMethod) {
-      is SshAuthMethod.Password -> {
-        val passwordAuth =
-          AuthPassword(CredentialFinder(authMethod.activity, AuthMode.Password, dispatcherProvider))
-        ssh.auth(username, passwordAuth)
-      }
-      is SshAuthMethod.SshKey -> {
-        val pubkeyAuth =
-          AuthPublickey(
-            SshKey.provide(
-              ssh,
-              CredentialFinder(authMethod.activity, AuthMode.SshKey, dispatcherProvider),
+  fun connect(): SshjSession =
+    try {
+      ssh = SSHClient(SshjConfig(useOpenKeychain = authMethod is SshAuthMethod.OpenKeychain))
+      ssh.addHostKeyVerifier(
+        makeTofuHostKeyVerifier(hostKeyFile, dispatcherProvider, callingActivity)
+      )
+      ssh.connect(uri.host, uri.port.takeUnless { it == -1 } ?: 22)
+      if (!ssh.isConnected) throw IOException()
+      when (authMethod) {
+        is SshAuthMethod.Password -> {
+          val passwordAuth =
+            AuthPassword(
+              CredentialFinder(authMethod.activity, AuthMode.Password, dispatcherProvider)
             )
-          )
-        ssh.auth(username, pubkeyAuth)
-      }
-    }
-
-    val gitSettings = (callingActivity as BaseGitActivity).gitSettings
-    return if (!ssh.getUserAuth().getBanner().isBlank() && gitSettings.showSshServerResponse) {
-      runBlocking(dispatcherProvider.main()) {
-        suspendCoroutine { cont ->
-          val binding by unsafeLazy {
-            DialogSelectableMessageBinding.inflate(callingActivity.layoutInflater)
+          ssh.auth(username, passwordAuth)
+        }
+        is SshAuthMethod.SshKey -> {
+          val pubkeyAuth =
+            AuthPublickey(
+              SshKey.provide(
+                ssh,
+                CredentialFinder(authMethod.activity, AuthMode.SshKey, dispatcherProvider),
+              )
+            )
+          ssh.auth(username, pubkeyAuth)
+        }
+        is SshAuthMethod.OpenKeychain -> {
+          runBlocking {
+            OpenKeychainKeyProvider.prepareAndUse(
+              authMethod.activity,
+              (callingActivity as BaseGitActivity).openKeychainInteraction,
+              dispatcherProvider,
+            ) { provider ->
+              ssh.auth(username, AuthPublickey(provider))
+            }
           }
-          binding.message.setText(ssh.getUserAuth().getBanner())
-          binding.doNotShowAgain.isChecked = !gitSettings.showSshServerResponse
-
-          MaterialAlertDialogBuilder(callingActivity)
-            .setView(binding.root)
-            .setCancelable(false)
-            .setTitle(R.string.git_server_response_dialog_title)
-            .setOnDismissListener {
-              gitSettings.showSshServerResponse = !binding.doNotShowAgain.isChecked
-            }
-            .setPositiveButton(R.string.dialog_ok) { _, _ ->
-              cont.resume(this@SshjSession)
-            }
-            .show()
         }
       }
-    } else this
-  }
+
+      val gitSettings = (callingActivity as BaseGitActivity).gitSettings
+      if (!ssh.getUserAuth().getBanner().isBlank() && gitSettings.showSshServerResponse) {
+        runBlocking(dispatcherProvider.main()) {
+          suspendCoroutine { cont ->
+            val binding by unsafeLazy {
+              DialogSelectableMessageBinding.inflate(callingActivity.layoutInflater)
+            }
+            binding.message.setText(ssh.getUserAuth().getBanner())
+            binding.doNotShowAgain.isChecked = !gitSettings.showSshServerResponse
+
+            MaterialAlertDialogBuilder(callingActivity)
+              .setView(binding.root)
+              .setCancelable(false)
+              .setTitle(R.string.git_server_response_dialog_title)
+              .setOnDismissListener {
+                gitSettings.showSshServerResponse = !binding.doNotShowAgain.isChecked
+              }
+              .setPositiveButton(R.string.dialog_ok) { _, _ ->
+                cont.resume(this@SshjSession)
+              }
+              .show()
+          }
+        }
+      } else this
+    } catch (error: Throwable) {
+      if (::ssh.isInitialized) runCatching { ssh.close() }
+      throw error
+    }
 
   override fun exec(commandName: String?, timeout: Int): Process {
     if (currentCommand != null) {

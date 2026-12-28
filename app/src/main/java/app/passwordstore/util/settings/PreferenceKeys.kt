@@ -21,6 +21,7 @@ object PreferenceKeys {
   const val CLEAR_SAVED_PASS = "clear_saved_pass"
   const val COPY_ON_DECRYPT = "copy_on_decrypt"
   const val ENABLE_DEBUG_LOGGING = "enable_debug_logging"
+  const val USE_OPENKEYCHAIN = "use_openkeychain_for_passwords"
   const val EXPORT_PASSWORDS = "export_passwords"
   const val IMPORT_PASSWORDS = "import_passwords"
   const val FILTER_RECURSIVELY = "filter_recursively"

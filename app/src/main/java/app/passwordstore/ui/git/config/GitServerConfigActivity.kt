@@ -69,6 +69,7 @@ class GitServerConfigActivity : BaseGitActivity() {
     binding.authModeGroup.apply {
       when (oldAuthMode) {
         AuthMode.SshKey -> check(binding.authModeSshKey.id)
+        AuthMode.OpenKeychain -> check(binding.authModeOpenKeychain.id)
         AuthMode.Password -> check(binding.authModePassword.id)
         AuthMode.None -> clearChecked()
       }
@@ -78,6 +79,7 @@ class GitServerConfigActivity : BaseGitActivity() {
         } else {
           when (checkedButtonId) {
             binding.authModeSshKey.id -> newAuthMode = AuthMode.SshKey
+            binding.authModeOpenKeychain.id -> newAuthMode = AuthMode.OpenKeychain
             binding.authModePassword.id -> newAuthMode = AuthMode.Password
             View.NO_ID -> newAuthMode = AuthMode.None
           }
@@ -211,12 +213,14 @@ class GitServerConfigActivity : BaseGitActivity() {
     with(binding) {
       if (isHttps) {
         authModeSshKey.isVisible = false
+        authModeOpenKeychain.isVisible = false
         authModePassword.isVisible = true
         showServerResponse.visibility = View.GONE
         gitSettings.showSshServerResponse = true
         if (authModeGroup.checkedButtonId != authModePassword.id) authModeGroup.clearChecked()
       } else {
         authModeSshKey.isVisible = true
+        authModeOpenKeychain.isVisible = true
         authModePassword.isVisible = true
         showServerResponse.visibility = View.VISIBLE
         showServerResponse.isChecked = gitSettings.showSshServerResponse

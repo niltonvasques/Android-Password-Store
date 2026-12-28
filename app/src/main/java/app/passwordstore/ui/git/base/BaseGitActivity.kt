@@ -23,6 +23,7 @@ import app.passwordstore.util.git.operation.PullOperation
 import app.passwordstore.util.git.operation.PushOperation
 import app.passwordstore.util.git.operation.ResetToRemoteOperation
 import app.passwordstore.util.git.operation.SyncOperation
+import app.passwordstore.util.git.sshj.OpenKeychainInteraction
 import app.passwordstore.util.git.sshj.fixUri
 import app.passwordstore.util.settings.GitSettings
 import app.passwordstore.util.settings.PreferenceKeys
@@ -55,6 +56,8 @@ import org.eclipse.jgit.transport.URIish
  */
 @AndroidEntryPoint
 abstract class BaseGitActivity : AppCompatActivity() {
+
+  val openKeychainInteraction = OpenKeychainInteraction(this)
 
   private var localNetworkAccessSetupCompletion: CompletableDeferred<Unit>? = null
 
